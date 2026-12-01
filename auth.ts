@@ -4,7 +4,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { authConfig } from '@/auth.config'
 import { checkCredentials } from '@/lib/auth/credentials'
 import { resolveToken, type SessionClaims } from '@/lib/auth/token'
-import { bumpSessionVersion, getSessionVersion } from '@/lib/auth/users'
+import { getSessionVersion } from '@/lib/auth/users'
 import { getConfig } from '@/lib/config'
 
 /**
@@ -43,13 +43,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       },
       session({ session, token }) {
         return { expires: session.expires, user: { id: token.sub as string } } as unknown as typeof session
-      },
-    },
-    events: {
-      // Called after Auth.js validated the CSRF token of POST /api/auth/signout.
-      async signOut(message) {
-        const sub = 'token' in message ? message.token?.sub : undefined
-        if (typeof sub === 'string') await bumpSessionVersion(sub)
       },
     },
     logger: {

@@ -20,8 +20,9 @@ servidor). Requisitos:
 4. Si en el futuro se añade una CDN delante de Traefik, cambiar a la cabecera que esa CDN
    sobrescribe (p. ej. `CF-Connecting-IP`) y aceptar tráfico solo desde sus rangos.
 
-> Pendiente de verificar en staging: que una petición con `X-Real-Ip: 1.2.3.4` enviada desde
-> fuera llega a la app con la IP real (la cabecera se sobrescribe).
+> **Bloqueante antes de desplegar:** verificar en staging que una petición enviada desde fuera
+> con `X-Real-Ip: 1.2.3.4` llega a la app con la IP real del cliente (la cabecera se
+> sobrescribe). Si no se cumple, los límites por IP y por par se pueden falsear.
 
 `APP_URL` es el origen canónico https. Auth.js se fija a él (`AUTH_URL` se deriva de
 `APP_URL`), por lo que no deriva URLs de `Host`/`X-Forwarded-Host`.
@@ -68,8 +69,13 @@ servidor). Requisitos:
   | alta por par IP+email | 3 / h |
 
 - El login se limita en `POST /api/auth/callback/credentials` **antes** de bcrypt; es la única
-  vía de credenciales. El límite por IP se aplica incluso a cuerpos inválidos. No hay bloqueo
-  global por email.
+  vía de credenciales. La ruta decide por la acción tal como la interpreta Auth.js (ignorando
+  barras extra); cualquier otro POST bajo `/api/auth` que no sea `signout` → 404. El límite por
+  IP se aplica incluso a cuerpos inválidos. No hay bloqueo global por email.
+- El callback solo acepta `application/x-www-form-urlencoded` (exacto; cualquier mención de
+  JSON → 415) y rechaza `email`/`password`/`csrfToken` repetidos (400). El email del cubo por par
+  se obtiene con el mismo parseo que Auth.js (`Object.fromEntries(new URLSearchParams(body))`),
+  y se reenvía a Auth.js exactamente ese texto (sin `Content-Length` original).
 - Superar un cubo → 429 + `Retry-After` (segundos) y mensaje en español (JSON compatible con el
   cliente de Auth.js: `{ url, error, message }`).
 - Error o timeout de Redis (incluido `success: true, reason: "timeout"` del SDK) → 503: ni
@@ -82,8 +88,11 @@ servidor). Requisitos:
 - En cada lectura/escritura (Node): firma/expiración (Auth.js), existencia del usuario y versión.
 - Cookie de sesión: HttpOnly, `Secure` (y prefijo `__Secure-`) cuando `APP_URL` es https,
   SameSite=Lax, Path=/, sin Domain. Nada en localStorage.
-- Logout: POST con el CSRF nativo de Auth.js; incrementa `session_version` (cierra todas las
-  sesiones, incluso cookies copiadas antes del logout).
+- Logout: `POST /api/auth/signout` con `Origin` idéntico a `APP_URL` (403 si no) y el CSRF
+  nativo de Auth.js. Nuestro handler incrementa `session_version` **antes** de que Auth.js borre
+  la cookie (cierra todas las sesiones, incluso cookies copiadas antes del logout). Si la
+  actualización falla responde 500, no borra la cookie y la interfaz muestra «No se pudo cerrar
+  la sesión. Inténtalo de nuevo.» (no se usa `events.signOut`, cuyos errores Auth.js ignora).
 - Middleware: solo redirección de navegación (no es frontera de seguridad).
 
 ## Comprobaciones pendientes en staging (no verificables en CI)
@@ -95,6 +104,7 @@ servidor). Requisitos:
       IP de login/alta; recuperación tras la ventana.
 - [ ] Redis caído/timeout (p. ej. token inválido o URL bloqueada) → 503 en login/alta; el diario
       con sesión existente sigue funcionando.
+- [ ] **Bloqueante:** `X-Real-Ip` enviada desde fuera es sobrescrita por el proxy (ver arriba).
 - [ ] POST de otro origen rechazado; cookie con `Secure`/`__Secure-` en https; cookie
       capturada antes del logout o expirada → 401.
 - [ ] Logs del contenedor y del proxy sin emails, IPs crudas, contraseñas, cookies, cuerpos ni
@@ -107,6 +117,3 @@ servidor). Requisitos:
   frena; se acepta en este MVP (sin bloqueo global para no permitir bloquear cuentas ajenas).
 - IPv6: cada dirección es un cubo distinto; un atacante con un /64 puede rotar direcciones.
 - Logout cierra todas las sesiones del usuario (decisión del MVP).
-- Si la actualización de `session_version` falla durante el logout, Auth.js borra la cookie
-  igualmente y registra el error; las copias de esa cookie seguirían válidas hasta su
-  vencimiento (máx. 8 h).

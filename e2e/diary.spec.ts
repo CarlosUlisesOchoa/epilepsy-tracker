@@ -272,3 +272,23 @@ test('límite de login: 6.º intento del mismo par → 429; otro par no consume 
   await logInOk(page, B)
   await ctx.close()
 })
+
+test('login: cuerpos JSON (415), claves repetidas (400) y rutas POST desconocidas (404) no llegan a Auth.js', async ({ browser }) => {
+  const ctx = await newContext(browser)
+  const { csrfToken } = await (await ctx.request.get('/api/auth/csrf')).json()
+  const asJson = await ctx.request.post('/api/auth/callback/credentials', {
+    headers: { 'Content-Type': 'application/json' },
+    data: { email: A, password: PASSWORD, csrfToken },
+  })
+  expect(asJson.status()).toBe(415)
+  const dup = await ctx.request.post('/api/auth/callback/credentials', {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    data: `email=decoy%40example.test&email=${encodeURIComponent(A)}&password=${encodeURIComponent(PASSWORD)}&csrfToken=${csrfToken}`,
+  })
+  expect(dup.status()).toBe(400)
+  expect((await ctx.cookies()).some((c) => c.name.includes('session-token'))).toBe(false)
+  for (const path of ['/api/auth/session', '/api/auth/callback/github']) {
+    expect((await ctx.request.post(path, { form: { csrfToken } })).status(), path).toBe(404)
+  }
+  await ctx.close()
+})
