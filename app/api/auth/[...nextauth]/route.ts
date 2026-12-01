@@ -28,10 +28,11 @@ export async function POST(req: NextRequest) {
       return handlers.POST(withBody(req, guard.body))
     }
     case 'signout': {
-      // Revoke first (fails visibly), then Auth.js validates its CSRF token and clears the cookie.
+      // CSRF verified and session revoked first (fails visibly); then Auth.js re-validates its
+      // CSRF token and clears the cookie.
       const revoked = await revokeSessionForLogout(req)
       if (!revoked.ok) return revoked.response
-      return handlers.POST(req)
+      return handlers.POST(withBody(req, revoked.body))
     }
     default:
       return jsonError(404, 'not_found', 'No encontrado.')

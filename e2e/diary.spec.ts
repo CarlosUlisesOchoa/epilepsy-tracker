@@ -239,6 +239,19 @@ test('seguridad: POST de otro origen 403, flags de cookie, cookie previa al logo
   expect(session.expires - Date.now() / 1000).toBeLessThanOrEqual(8 * 3600 + 5)
   expect(await pageA.evaluate(() => Object.keys(localStorage).length)).toBe(0)
 
+  // Same-origin logout POST without the CSRF token: rejected, session still valid.
+  const noToken = await ctxA.request.post('/api/auth/signout', {
+    headers: { Origin: baseURL! },
+    form: { callbackUrl: '/login' },
+  })
+  expect(noToken.status()).toBe(403)
+  const wrongToken = await ctxA.request.post('/api/auth/signout', {
+    headers: { Origin: baseURL! },
+    form: { csrfToken: 'x'.repeat(64) },
+  })
+  expect(wrongToken.status()).toBe(403)
+  expect((await ctxA.request.get('/api/crisis')).status()).toBe(200)
+
   const captured = await ctxA.cookies()
   await pageA.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(pageA).toHaveURL(/\/login$/)

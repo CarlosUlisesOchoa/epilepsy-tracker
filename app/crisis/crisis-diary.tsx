@@ -156,7 +156,7 @@ export default function CrisisDiary() {
   }
 
   return (
-    <main>
+    <main className="min-w-0">
       <h1 className="sr-only">Mis crisis</h1>
       <section aria-labelledby="register-heading" className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
         <h2 id="register-heading" className="sr-only">
@@ -218,7 +218,7 @@ export default function CrisisDiary() {
         </div>
       </section>
 
-      <section aria-labelledby="history-heading" className="mt-8">
+      <section aria-labelledby="history-heading" className="mt-8 min-w-0">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="history-heading" className="text-xl font-bold">
             Registros
@@ -241,7 +241,10 @@ export default function CrisisDiary() {
             role="region"
             aria-label="Tabla de crisis registradas"
             tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border bg-surface"
+            // `relative` makes this scroll box the containing block of the absolutely positioned
+            // sr-only caption/cell texts; without it they are laid out against the page and
+            // widen it on mobile (page overflowed to 644 px on a 412 px Pixel 7).
+            className="relative w-full min-w-0 max-w-full overflow-x-auto rounded-xl border border-border bg-surface"
           >
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <caption className="sr-only">Crisis registradas, de la más reciente a la más antigua</caption>

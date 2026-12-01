@@ -88,8 +88,10 @@ servidor). Requisitos:
 - En cada lectura/escritura (Node): firma/expiración (Auth.js), existencia del usuario y versión.
 - Cookie de sesión: HttpOnly, `Secure` (y prefijo `__Secure-`) cuando `APP_URL` es https,
   SameSite=Lax, Path=/, sin Domain. Nada en localStorage.
-- Logout: `POST /api/auth/signout` con `Origin` idéntico a `APP_URL` (403 si no) y el CSRF
-  nativo de Auth.js. Nuestro handler incrementa `session_version` **antes** de que Auth.js borre
+- Logout: `POST /api/auth/signout` con `Origin` idéntico a `APP_URL` (403 si no) y el
+  `csrfToken` validado contra la cookie `authjs.csrf-token` con la misma comprobación de hash
+  que Auth.js, **antes** de tocar nada (token ausente/incorrecto → 403 sin revocar). Nuestro
+  handler incrementa `session_version` **antes** de que Auth.js borre
   la cookie (cierra todas las sesiones, incluso cookies copiadas antes del logout). Si la
   actualización falla responde 500, no borra la cookie y la interfaz muestra «No se pudo cerrar
   la sesión. Inténtalo de nuevo.» (no se usa `events.signOut`, cuyos errores Auth.js ignora).
